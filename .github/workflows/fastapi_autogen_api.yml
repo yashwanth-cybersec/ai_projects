@@ -1,0 +1,67 @@
+name: CI/CD — FastAPI + AutoGen Agent API
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-and-test:
+    name: Build, Lint & Test
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Source Code
+      uses: actions/checkout@v3
+
+    - name: Set up Python 3.10
+      uses: actions/setup-python@v4
+      with:
+        python-state: 'pip'
+        python-version: '3.10'
+
+    - name: Install Dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install flake8 pytest fastapi uvicorn pydantic pyautogen httpx
+
+    - name: Lint Code with Flake8
+      run: |
+        # stop the build if there are Python syntax errors or undefined names
+        flake8 fastapi_autogen_api/ --count --select=E9,F63,F7,F82 --show-source --statistics
+        # exit-zero treats all errors as warnings
+        flake8 fastapi_autogen_api/ --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+
+    - name: Run Unit Test Suite
+      run: |
+        python -m unittest fastapi_autogen_api/test_agent_api.py
+        python -m unittest m365_teams_agent/test_teams_agent.py
+
+  docker-build-and-deploy:
+    name: Docker Build & Azure Deploy
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+    - name: Checkout Source Code
+      uses: actions/checkout@v3
+
+    - name: Log in to Azure Container Registry (ACR)
+      uses: azure/docker-login@v1
+      with:
+        login-server: ${{ secrets.AZURE_ACR_LOGIN_SERVER }}
+        username: ${{ secrets.AZURE_ACR_USERNAME }}
+        password: ${{ secrets.AZURE_ACR_PASSWORD }}
+
+    - name: Build and Push Docker Image
+      run: |
+        docker build -t ${{ secrets.AZURE_ACR_LOGIN_SERVER }}/autogen-agent-api:${{ github.sha }} -f fastapi_autogen_api/Dockerfile .
+        docker push ${{ secrets.AZURE_ACR_LOGIN_SERVER }}/autogen-agent-api:${{ github.sha }}
+
+    - name: Deploy to Azure App Service
+      uses: azure/webapps-deploy@v2
+      with:
+        app-name: 'autogen-agent-api'
+        images: '${{ secrets.AZURE_ACR_LOGIN_SERVER }}/autogen-agent-api:${{ github.sha }}'
