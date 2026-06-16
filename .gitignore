@@ -1,0 +1,21 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Databases & dynamic memory files
+*.db
+*.json
+*.pkl
+*.backup
+
+# Steganography test output caches
+temp_src.png
+temp_encoded.png
+
+# Environment files
+.venv/
+venv/
+ENV/
+env/
+.env
